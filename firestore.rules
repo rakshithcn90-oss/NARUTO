@@ -1,0 +1,88 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function getRole(uid) { return get(/databases/$(database)/documents/users/$(uid)).data.role; }
+    function isTeacher() { return isSignedIn() && getRole(request.auth.uid) == 'teacher'; }
+    function isStudent() { return isSignedIn() && getRole(request.auth.uid) == 'student'; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // --- Validation Helpers ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'displayName']) &&
+             data.uid is string && data.email is string &&
+             data.role in ['teacher', 'student'] &&
+             data.displayName is string;
+    }
+
+    function isValidStudentProfile(data) {
+      return data.keys().hasAll(['uid', 'usn', 'branch', 'semester', 'parentPhone', 'parentName']) &&
+             data.uid is string && data.usn is string &&
+             data.branch is string && data.semester is number &&
+             data.parentPhone is string && data.parentName is string;
+    }
+
+    function isValidMark(data) {
+      return data.keys().hasAll(['studentId', 'subjectId', 'semester', 'ia1', 'ia2', 'ia3', 'modules', 'isFrozen', 'teacherId', 'updatedAt']) &&
+             data.studentId is string && data.subjectId is string &&
+             data.semester is number && data.ia1 is number &&
+             data.ia2 is number && data.ia3 is number &&
+             data.modules is map && data.isFrozen is bool &&
+             data.teacherId is string && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendance(data) {
+      return data.keys().hasAll(['studentId', 'subjectId', 'semester', 'percentage', 'updatedAt']) &&
+             data.studentId is string && data.subjectId is string &&
+             data.semester is number && data.percentage is number &&
+             data.updatedAt is timestamp;
+    }
+
+    // --- Rules ---
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && isValidUser(incoming()) && incoming().role == existing().role;
+    }
+
+    match /students/{studentId} {
+      allow read: if isSignedIn(); // Teachers need list of students, students need their own
+      allow create, update: if isTeacher() && isValidStudentProfile(incoming());
+    }
+
+    match /subjects/{subjectId} {
+      allow read: if isSignedIn();
+      allow write: if isTeacher();
+    }
+
+    match /marks/{markId} {
+      allow read: if isSignedIn() && (isTeacher() || isOwner(resource.data.studentId));
+      allow create: if isTeacher() && isValidMark(incoming());
+      allow update: if isTeacher() && isValidMark(incoming()) && 
+                    (!existing().isFrozen || (incoming().isFrozen == existing().isFrozen)) &&
+                    (existing().isFrozen == false || incoming().isFrozen == existing().isFrozen); 
+      // Teacher can freeze, but once frozen, no more edits unless unfreezed? 
+      // Actually, if frozen, even teacher shouldn't edit unless they change frozen status?
+      // Requirement: "Once frozen, marks cannot be edited."
+      // Let's refine update:
+      allow update: if isTeacher() && isValidMark(incoming()) && 
+                    (existing().isFrozen == false || (incoming().diff(existing()).affectedKeys().hasOnly(['isFrozen'])));
+    }
+
+    match /attendance/{attendanceId} {
+      allow read: if isSignedIn() && (isTeacher() || isOwner(resource.data.studentId));
+      allow create, update: if isTeacher() && isValidAttendance(incoming());
+    }
+  }
+}

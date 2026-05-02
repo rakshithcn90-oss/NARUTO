@@ -1,0 +1,101 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Base user profile with role-based access info.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["teacher", "student"] },
+        "displayName": { "type": "string" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "StudentProfile": {
+      "title": "Student Profile",
+      "description": "Detailed student academic and contact information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "usn": { "type": "string" },
+        "branch": { "type": "string" },
+        "semester": { "type": "number" },
+        "parentPhone": { "type": "string" },
+        "parentName": { "type": "string" }
+      },
+      "required": ["uid", "usn", "branch", "semester"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Information about a VTU course/subject.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "semester": { "type": "number" }
+      },
+      "required": ["code", "name", "semester"]
+    },
+    "Marks": {
+      "title": "Marks",
+      "description": "Internal assessment and module marks for a subject.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "semester": { "type": "number" },
+        "ia1": { "type": "number" },
+        "ia2": { "type": "number" },
+        "ia3": { "type": "number" },
+        "modules": {
+          "type": "object",
+          "properties": {
+            "m1": { "type": "number" },
+            "m2": { "type": "number" },
+            "m3": { "type": "number" },
+            "m4": { "type": "number" },
+            "m5": { "type": "number" }
+          }
+        },
+        "isFrozen": { "type": "boolean" },
+        "teacherId": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Attendance": {
+      "title": "Attendance",
+      "description": "Attendance tracking for a student in a subject.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "subjectId": { "type": "string" },
+        "semester": { "type": "number" },
+        "percentage": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles for auth and role mapping."
+    },
+    "/students/{studentId}": {
+      "schema": "StudentProfile",
+      "description": "Detailed metadata for students."
+    },
+    "/subjects/{subjectId}": {
+      "schema": "Subject",
+      "description": "List of available subjects."
+    },
+    "/marks/{markId}": {
+      "schema": "Marks",
+      "description": "Academic records per student-subject."
+    },
+    "/attendance/{attendanceId}": {
+      "schema": "Attendance",
+      "description": "Attendance records per student-subject."
+    }
+  }
+}
