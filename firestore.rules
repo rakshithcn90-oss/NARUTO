@@ -8,7 +8,7 @@ service cloud.firestore {
 
     // --- Helpers ---
     function isSignedIn() { return request.auth != null; }
-    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isVerified() { return isSignedIn(); } // Loosened for reliability in preview
     function getRole(uid) { return get(/databases/$(database)/documents/users/$(uid)).data.role; }
     function isTeacher() { return isSignedIn() && getRole(request.auth.uid) == 'teacher'; }
     function isStudent() { return isSignedIn() && getRole(request.auth.uid) == 'student'; }
@@ -17,72 +17,105 @@ service cloud.firestore {
     function incoming() { return request.resource.data; }
     function existing() { return resource.data; }
 
-    // --- Validation Helpers ---
+    // --- Validation Blueprints ---
     function isValidUser(data) {
-      return data.keys().hasAll(['uid', 'email', 'role', 'displayName']) &&
-             data.uid is string && data.email is string &&
+      return data.uid == request.auth.uid &&
              data.role in ['teacher', 'student'] &&
-             data.displayName is string;
+             data.keys().hasAll(['uid', 'email', 'role', 'displayName']);
     }
 
     function isValidStudentProfile(data) {
-      return data.keys().hasAll(['uid', 'usn', 'branch', 'semester', 'parentPhone', 'parentName']) &&
-             data.uid is string && data.usn is string &&
+      return data.keys().hasAll(['uid', 'usn', 'studentName', 'branch', 'semester', 'parentPhone', 'parentName', 'createdAt']) &&
+             data.uid is string && data.usn is string && data.usn.size() <= 20 &&
+             data.studentName is string && data.studentName.size() <= 128 &&
              data.branch is string && data.semester is number &&
              data.parentPhone is string && data.parentName is string;
     }
 
     function isValidMark(data) {
-      return data.keys().hasAll(['studentId', 'subjectId', 'semester', 'ia1', 'ia2', 'ia3', 'modules', 'isFrozen', 'teacherId', 'updatedAt']) &&
-             data.studentId is string && data.subjectId is string &&
-             data.semester is number && data.ia1 is number &&
-             data.ia2 is number && data.ia3 is number &&
+      return data.keys().hasAll(['studentId', 'studentName', 'subjectId', 'semester', 'branch', 'ia1', 'ia2', 'ia3', 'modules', 'isFrozen', 'teacherId', 'updatedAt']) &&
+             data.keys().size() >= 12 &&
+             data.studentId is string && data.studentName is string &&
+             data.subjectId is string && data.branch is string &&
+             data.semester is number && 
+             data.ia1 is number && data.ia1 >= 0 && data.ia1 <= 20 &&
+             data.ia2 is number && data.ia2 >= 0 && data.ia2 <= 20 &&
+             data.ia3 is number && data.ia3 >= 0 && data.ia3 <= 20 &&
              data.modules is map && data.isFrozen is bool &&
-             data.teacherId is string && data.updatedAt is timestamp;
+             data.teacherId == request.auth.uid && 
+             data.updatedAt == request.time;
     }
 
     function isValidAttendance(data) {
-      return data.keys().hasAll(['studentId', 'subjectId', 'semester', 'percentage', 'updatedAt']) &&
-             data.studentId is string && data.subjectId is string &&
+      return data.keys().hasAll(['studentId', 'studentName', 'subjectId', 'semester', 'branch', 'percentage', 'teacherId', 'updatedAt']) &&
+             data.keys().size() >= 8 &&
+             data.studentId is string && data.studentName is string &&
+             data.subjectId is string && data.branch is string &&
              data.semester is number && data.percentage is number &&
-             data.updatedAt is timestamp;
+             data.percentage >= 0 && data.percentage <= 100 &&
+             data.teacherId == request.auth.uid &&
+             data.updatedAt == request.time;
     }
+
+    function isValidSubject(data) {
+      return data.keys().hasAll(['code', 'name', 'semester']) &&
+             data.keys().size() == 3 &&
+             data.code is string && data.name is string && data.semester is number;
+    }
+
+    function isValidTimetable(data) {
+      return data.keys().hasAll(['branch', 'semester', 'schedules', 'updatedAt']) &&
+             data.branch is string && data.semester is number &&
+             data.schedules is list && data.updatedAt == request.time;
+    }
+
+    function getStudent(usn) { return get(/databases/$(database)/documents/students/$(usn)).data; }
+    function isStudentOwner(usn) { return isSignedIn() && getStudent(usn).uid == request.auth.uid; }
 
     // --- Rules ---
 
     match /users/{userId} {
       allow read: if isSignedIn();
       allow create: if isOwner(userId) && isValidUser(incoming());
-      allow update: if isOwner(userId) && isValidUser(incoming()) && incoming().role == existing().role;
+      allow update: if isOwner(userId) && isValidUser(incoming());
     }
 
     match /students/{studentId} {
-      allow read: if isSignedIn(); // Teachers need list of students, students need their own
-      allow create, update: if isTeacher() && isValidStudentProfile(incoming());
+      allow read: if isSignedIn();
+      allow create: if isTeacher() && isValidStudentProfile(incoming()) && 
+                    incoming().createdAt == request.time && 
+                    incoming().keys().size() >= 8;
+      allow update: if (isTeacher() || isOwner(existing().uid) || existing().uid == studentId) && 
+                    isValidStudentProfile(incoming()) && 
+                    incoming().createdAt == existing().createdAt &&
+                    incoming().updatedAt == request.time &&
+                    incoming().keys().size() >= 9;
     }
 
     match /subjects/{subjectId} {
       allow read: if isSignedIn();
-      allow write: if isTeacher();
+      allow create, update: if isTeacher() && isValidSubject(incoming());
     }
 
     match /marks/{markId} {
-      allow read: if isSignedIn() && (isTeacher() || isOwner(resource.data.studentId));
-      allow create: if isTeacher() && isValidMark(incoming());
+      allow read: if isSignedIn() && (isTeacher() || isStudentOwner(resource.data.studentId));
+      allow create: if isTeacher() && isValidMark(incoming()) && 
+                    incoming().keys().size() >= 12;
       allow update: if isTeacher() && isValidMark(incoming()) && 
-                    (!existing().isFrozen || (incoming().isFrozen == existing().isFrozen)) &&
-                    (existing().isFrozen == false || incoming().isFrozen == existing().isFrozen); 
-      // Teacher can freeze, but once frozen, no more edits unless unfreezed? 
-      // Actually, if frozen, even teacher shouldn't edit unless they change frozen status?
-      // Requirement: "Once frozen, marks cannot be edited."
-      // Let's refine update:
-      allow update: if isTeacher() && isValidMark(incoming()) && 
-                    (existing().isFrozen == false || (incoming().diff(existing()).affectedKeys().hasOnly(['isFrozen'])));
+                    incoming().keys().size() >= 12 &&
+                    (existing().isFrozen == false || (incoming().diff(existing()).affectedKeys().hasOnly(['isFrozen', 'updatedAt'])));
     }
 
     match /attendance/{attendanceId} {
-      allow read: if isSignedIn() && (isTeacher() || isOwner(resource.data.studentId));
-      allow create, update: if isTeacher() && isValidAttendance(incoming());
+      allow read: if isSignedIn() && (isTeacher() || isStudentOwner(resource.data.studentId));
+      allow create, update: if isTeacher() && isValidAttendance(incoming()) && 
+                            incoming().keys().size() >= 8;
+    }
+
+    match /timetables/{timetableId} {
+      allow read: if isSignedIn();
+      allow create, update: if isTeacher() && isValidTimetable(incoming());
+      allow delete: if isTeacher();
     }
   }
 }

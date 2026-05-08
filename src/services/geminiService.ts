@@ -1,5 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
-import { Marks, Attendance } from "../types";
+import { Marks, Attendance, Subject } from "../types";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
 
@@ -47,5 +47,34 @@ export async function analyzePerformance(
   } catch (error) {
     console.error("Gemini Analysis Error:", error);
     return "I'm sorry, I couldn't analyze your performance right now. Please try again later.";
+  }
+}
+
+export async function analyzeSubject(
+  subject: Subject,
+  marks: Marks | undefined,
+  attendance: Attendance | undefined
+) {
+  if (!marks) return "No academic records available for this subject yet.";
+
+  const prompt = `
+    Subject: ${subject.name} (${subject.code})
+    Internal Assessment Scores: IA1: ${marks.ia1}/20, IA2: ${marks.ia2}/20, IA3: ${marks.ia3}/20
+    Weighted Module Scores: Mod1: ${marks.modules.m1}, Mod2: ${marks.modules.m2}, Mod3: ${marks.modules.m3}, Mod4: ${marks.modules.m4}, Mod5: ${marks.modules.m5} (Max 20 each)
+    Attendance: ${attendance?.percentage || 0}%
+
+    Task: Provide a 2-sentence tactical academic advice for this specific subject.
+    Focus on whether the student needs to improve attendance, focus on specific modules based on scores, or maintain current performance.
+    Format: Return ONLY the advice text.
+  `;
+
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-3-flash-preview",
+      contents: prompt,
+    });
+    return response.text || "No specific advice available.";
+  } catch (error) {
+    return "Advice currently unavailable.";
   }
 }

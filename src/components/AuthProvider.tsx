@@ -23,10 +23,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setUser(user);
       if (user) {
-        const docRef = doc(db, 'users', user.uid);
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists()) {
-          setProfile(docSnap.data() as UserProfile);
+        try {
+          const docRef = doc(db, 'users', user.uid);
+          const docSnap = await getDoc(docRef);
+          if (docSnap.exists()) {
+            setProfile(docSnap.data() as UserProfile);
+          } else {
+            setProfile(null);
+          }
+        } catch (error) {
+          console.error("Profile fetch error:", error);
         }
       } else {
         setProfile(null);
@@ -36,25 +42,63 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return unsubscribe;
   }, []);
 
+  const [isSigningIn, setIsSigningIn] = useState(false);
+
   const signIn = async (role: UserRole) => {
-    const provider = new GoogleAuthProvider();
-    const result = await signInWithPopup(auth, provider);
-    const user = result.user;
+    if (isSigningIn) return;
+    
+    try {
+      setIsSigningIn(true);
+      setLoading(true);
+      
+      const provider = new GoogleAuthProvider();
+      // Force prompt select_account to help with session stickiness in iframes
+      provider.setCustomParameters({ prompt: 'select_account' });
+      
+      const result = await signInWithPopup(auth, provider);
+      const user = result.user;
 
-    const docRef = doc(db, 'users', user.uid);
-    const docSnap = await getDoc(docRef);
+      const docRef = doc(db, 'users', user.uid);
+      const docSnap = await getDoc(docRef);
 
-    if (!docSnap.exists()) {
-      const newProfile: UserProfile = {
-        uid: user.uid,
-        email: user.email || '',
-        role: role,
-        displayName: user.displayName || 'Anonymous',
-      };
-      await setDoc(docRef, newProfile);
-      setProfile(newProfile);
-    } else {
-      setProfile(docSnap.data() as UserProfile);
+      let finalProfile: UserProfile;
+
+      if (!docSnap.exists()) {
+        finalProfile = {
+          uid: user.uid,
+          email: user.email || '',
+          role: role,
+          displayName: user.displayName || 'Anonymous',
+        };
+        await setDoc(docRef, finalProfile);
+      } else {
+        const existingProfile = docSnap.data() as UserProfile;
+        if (existingProfile.role !== role) {
+          const confirmSwitch = window.confirm(`You are currently registered as a ${existingProfile.role}. Would you like to switch your role to ${role}?`);
+          if (confirmSwitch) {
+            finalProfile = { ...existingProfile, role };
+            await setDoc(docRef, finalProfile);
+          } else {
+            finalProfile = existingProfile;
+          }
+        } else {
+          finalProfile = existingProfile;
+        }
+      }
+      
+      setProfile(finalProfile);
+    } catch (error: any) {
+      // Silence common UI actions that aren't real "errors"
+      if (error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') {
+        console.log("User cancelled login flow.");
+        return;
+      }
+      
+      console.error("Sign In Error:", error);
+      alert(`Login failed: ${error.message || 'Check your internet connection or try a different account.'}`);
+    } finally {
+      setLoading(false);
+      setIsSigningIn(false);
     }
   };
 

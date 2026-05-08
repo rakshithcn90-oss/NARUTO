@@ -8,8 +8,10 @@ export interface UserProfile {
 }
 
 export interface StudentProfile {
+  id?: string;
   uid: string;
   usn: string;
+  studentName: string;
   branch: string;
   semester: number;
   parentPhone: string;
@@ -26,8 +28,10 @@ export interface Subject {
 export interface Marks {
   id: string;
   studentId: string;
+  studentName: string;
   subjectId: string;
   semester: number;
+  branch: string;
   ia1: number;
   ia2: number;
   ia3: number;
@@ -46,10 +50,33 @@ export interface Marks {
 export interface Attendance {
   id: string;
   studentId: string;
+  studentName: string;
   subjectId: string;
+  branch: string;
   semester: number;
   percentage: number;
+  teacherId: string;
   updatedAt: any; // Firestore Timestamp
+}
+
+export interface TimeSlot {
+  subjectId: string;
+  startTime: string; // "09:00"
+  endTime: string;   // "10:00"
+}
+
+export interface DaySchedule {
+  day: string; // "Monday", etc.
+  slots: TimeSlot[];
+}
+
+export interface Timetable {
+  id?: string;
+  studentId?: string; // Optional: individual
+  branch: string;     // Branch level
+  semester: number;   // Semester level
+  schedules: DaySchedule[];
+  updatedAt?: any;
 }
 
 export type PerformanceCategory = 'Fast Learner' | 'Average Learner' | 'Slow Learner';

@@ -21,7 +21,6 @@ const AppContent: React.FC = () => {
         const defaultSubjects = [
           { code: 'CS41', name: 'Analysis of Algorithms', semester: 4 },
           { code: 'CS42', name: 'Software Engineering', semester: 4 },
-          { code: 'CS43', name: 'Data Communications', semester: 4 },
           { code: 'CS44', name: 'Theory of Computation', semester: 4 },
         ];
         for (const sub of defaultSubjects) {
@@ -113,12 +112,38 @@ const AppContent: React.FC = () => {
     );
   }
 
+  if (user && !profile) {
+    return (
+      <div className="h-screen w-full flex flex-col items-center justify-center bg-slate-950 text-white p-6">
+        <div className="max-w-md text-center space-y-6">
+           <div className="w-16 h-16 bg-blue-600/20 rounded-full flex items-center justify-center mx-auto">
+             <ShieldCheck className="w-8 h-8 text-blue-500" />
+           </div>
+           <h2 className="text-2xl font-bold uppercase tracking-tight">Finalizing Authentication</h2>
+           <p className="text-slate-400 text-sm leading-relaxed">
+             We're setting up your workspace. If this takes longer than a few seconds, please try signing in again.
+           </p>
+           <button 
+            onClick={() => window.location.reload()}
+            className="px-6 py-2 bg-blue-600 rounded font-bold text-xs uppercase tracking-widest hover:bg-blue-700 transition-all"
+           >
+             Retry Session
+           </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <AppLayout activeTab={activeTab} setActiveTab={setActiveTab}>
       {profile?.role === 'teacher' ? (
         <TeacherDashboard activeTab={activeTab} />
-      ) : (
+      ) : profile?.role === 'student' ? (
         <StudentDashboard activeTab={activeTab} />
+      ) : (
+        <div className="flex items-center justify-center h-full">
+           <p className="text-slate-500">Unrecognized user role. Please contact support.</p>
+        </div>
       )}
     </AppLayout>
   );

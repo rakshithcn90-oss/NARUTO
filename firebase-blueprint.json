@@ -72,6 +72,7 @@
         "subjectId": { "type": "string" },
         "semester": { "type": "number" },
         "percentage": { "type": "number" },
+        "teacherId": { "type": "string" },
         "updatedAt": { "type": "string", "format": "date-time" }
       }
     }
