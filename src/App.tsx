@@ -3,14 +3,14 @@ import { AuthProvider, useAuth } from './components/AuthProvider';
 import { AppLayout } from './components/Layout';
 import { TeacherDashboard } from './components/TeacherDashboard';
 import { StudentDashboard } from './components/StudentDashboard';
-import { GraduationCap, ArrowRight, CheckCircle, ShieldCheck, Zap } from 'lucide-react';
+import { GraduationCap, ArrowRight, CheckCircle, ShieldCheck, Zap, AlertCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { collection, getDocs, addDoc } from 'firebase/firestore';
 import { db } from './lib/firebase';
 import { cn } from './lib/utils';
 
 const AppContent: React.FC = () => {
-  const { user, profile, loading, signIn } = useAuth();
+  const { user, profile, loading, signIn, logout } = useAuth();
   const [activeTab, setActiveTab] = useState('dashboard');
 
   // Simple seeding for demo purposes
@@ -141,8 +141,20 @@ const AppContent: React.FC = () => {
       ) : profile?.role === 'student' ? (
         <StudentDashboard activeTab={activeTab} />
       ) : (
-        <div className="flex items-center justify-center h-full">
-           <p className="text-slate-500">Unrecognized user role. Please contact support.</p>
+        <div className="flex flex-col items-center justify-center h-full space-y-4">
+           <AlertCircle className="w-12 h-12 text-amber-500" />
+           <div className="text-center">
+             <h3 className="text-lg font-bold text-slate-800">Authorization Mismatch</h3>
+             <p className="text-sm text-slate-500 max-w-xs mx-auto mt-2">
+               Your account is recognized but doesn't have an assigned role. Please try signing in again and selecting your role carefully.
+             </p>
+           </div>
+           <button 
+            onClick={() => logout()}
+            className="px-6 py-2 bg-slate-900 text-white rounded font-bold text-xs uppercase tracking-widest hover:bg-black transition-all"
+           >
+             Reset Session
+           </button>
         </div>
       )}
     </AppLayout>

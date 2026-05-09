@@ -9,9 +9,14 @@ service cloud.firestore {
     // --- Helpers ---
     function isSignedIn() { return request.auth != null; }
     function isVerified() { return isSignedIn(); } // Loosened for reliability in preview
+    
+    function userExists(uid) { return exists(/databases/$(database)/documents/users/$(uid)); }
+    function studentExists(usn) { return exists(/databases/$(database)/documents/students/$(usn)); }
+    
     function getRole(uid) { return get(/databases/$(database)/documents/users/$(uid)).data.role; }
-    function isTeacher() { return isSignedIn() && getRole(request.auth.uid) == 'teacher'; }
-    function isStudent() { return isSignedIn() && getRole(request.auth.uid) == 'student'; }
+    function isTeacher() { return isSignedIn() && userExists(request.auth.uid) && getRole(request.auth.uid) == 'teacher'; }
+    function isStudent() { return isSignedIn() && userExists(request.auth.uid) && getRole(request.auth.uid) == 'student'; }
+    
     function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
     function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
     function incoming() { return request.resource.data; }
@@ -70,7 +75,9 @@ service cloud.firestore {
     }
 
     function getStudent(usn) { return get(/databases/$(database)/documents/students/$(usn)).data; }
-    function isStudentOwner(usn) { return isSignedIn() && getStudent(usn).uid == request.auth.uid; }
+    function isStudentOwner(usn) { 
+      return isSignedIn() && studentExists(usn) && getStudent(usn).uid == request.auth.uid; 
+    }
 
     // --- Rules ---
 

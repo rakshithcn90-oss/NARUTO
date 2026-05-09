@@ -19,6 +19,7 @@ export const StudentDashboard: React.FC<{ activeTab: string }> = ({ activeTab })
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [studentInfo, setStudentInfo] = useState<StudentProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [expandedSubject, setExpandedSubject] = useState<string | null>(null);
   const [subjectInsights, setSubjectInsights] = useState<Record<string, string>>({});
   const [insightLoading, setInsightLoading] = useState<Record<string, boolean>>({});
@@ -33,6 +34,7 @@ export const StudentDashboard: React.FC<{ activeTab: string }> = ({ activeTab })
 
   const fetchData = async () => {
     try {
+      setError(null);
       // 1. Find profile by UID
       const profileSnap = await getDocs(query(collection(db, 'students'), where('uid', '==', user?.uid)));
       
@@ -61,8 +63,13 @@ export const StudentDashboard: React.FC<{ activeTab: string }> = ({ activeTab })
         // No linked profile found
         setStudentInfo(null);
       }
-    } catch (error) {
-      console.error("Error student data:", error);
+    } catch (err: any) {
+      console.error("Error student data:", err);
+      if (err?.message?.includes('permission') || err?.message?.includes('Missing or insufficient')) {
+        setError("Lacking access to academic registry. Please ensure your identity is linked correctly.");
+      } else {
+        setError("Connectivity issues detected. Please check your network.");
+      }
     } finally {
       setLoading(false);
     }
@@ -234,6 +241,22 @@ export const StudentDashboard: React.FC<{ activeTab: string }> = ({ activeTab })
     <div className="h-64 flex flex-col items-center justify-center gap-4">
       <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
       <p className="text-xs font-bold text-slate-400">SYNCHRONIZING ACADEMIC RECORDS...</p>
+    </div>
+  );
+
+  if (error) return (
+    <div className="max-w-md mx-auto mt-12 p-8 bg-white rounded-2xl shadow-xl border border-rose-100 text-center">
+       <div className="w-16 h-16 bg-rose-50 rounded-full flex items-center justify-center mx-auto mb-4">
+          <AlertCircle className="w-8 h-8 text-rose-500" />
+       </div>
+       <h3 className="text-lg font-bold text-slate-900">Synchronization Failed</h3>
+       <p className="text-sm text-slate-500 mt-2">{error}</p>
+       <button 
+        onClick={() => fetchData()}
+        className="mt-6 px-6 py-2 bg-slate-900 text-white rounded-lg font-bold text-xs uppercase tracking-widest hover:bg-black transition-all"
+       >
+         Retry Connection
+       </button>
     </div>
   );
 
